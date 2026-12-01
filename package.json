@@ -1,0 +1,30 @@
+{
+  "name": "glyphcast",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Turn photos, videos and webcam into animated ASCII art in the browser.",
+  "author": "Raunak Raj",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bajrangCoder/glyphcast.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@fontsource/jetbrains-mono": "^5.2.0",
+    "gifenc": "^1.0.3",
+    "mp4-muxer": "^5.2.2"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "wrangler": "^4.170.0"
+  }
+}

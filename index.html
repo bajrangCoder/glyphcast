@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08080a" />
+    <meta name="description" content="Turn photos, videos and your webcam into animated ASCII art. Runs entirely in the browser." />
+    <title>Glyphcast — photo to living ASCII</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23c8ff3d'/><text x='16' y='23' font-family='monospace' font-weight='700' font-size='18' text-anchor='middle'>@</text></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="logo">@</span>
+          <span class="name">glyph<b>cast</b></span>
+          <span class="tag">photo → living code</span>
+        </div>
+        <div class="top-actions">
+          <button class="btn" id="btn-upload" data-tip="Upload image or video" data-key="O">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16"/></svg><span>Upload</span>
+          </button>
+          <button class="btn" id="btn-webcam" data-tip="Live webcam">
+            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span>Webcam</span>
+          </button>
+          <div class="menu-wrap">
+            <button class="btn primary" id="btn-export" aria-haspopup="true" aria-expanded="false">
+              <svg viewBox="0 0 24 24"><path d="M12 4v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg><span>Export</span>
+            </button>
+            <div class="menu" id="export-menu" role="menu" hidden>
+              <div class="menu-label">Size</div>
+              <div class="seg" id="export-size">
+                <button data-v="screen">Screen</button>
+                <button data-v="hd">HD</button>
+                <button data-v="4k">4K</button>
+              </div>
+              <div class="menu-sub" id="export-dims">—</div>
+              <button class="menu-item" id="m-png"><span class="mi-icon">PNG</span>Save image<kbd>S</kbd></button>
+
+              <div class="menu-sep"></div>
+              <div class="menu-label">Seamless loop</div>
+              <div class="seg" id="loop-len">
+                <button data-v="2">2s</button>
+                <button data-v="3">3s</button>
+                <button data-v="5">5s</button>
+                <button data-v="8">8s</button>
+              </div>
+              <div class="menu-grid">
+                <button class="menu-item" id="m-mp4"><span class="mi-icon">MP4</span>Loop video</button>
+                <button class="menu-item" id="m-gif"><span class="mi-icon">GIF</span>Loop GIF</button>
+              </div>
+              <div class="menu-sub" id="loop-note">Renders frame-perfect, loops with no seam</div>
+              <div class="menu-row">
+                <button class="menu-item" id="m-rec"><span class="mi-icon rec-dot"></span><span id="m-rec-label">Record live</span><kbd>V</kbd></button>
+                <div class="seg small" id="rec-dur">
+                  <button data-v="5">5s</button>
+                  <button data-v="10">10s</button>
+                  <button data-v="0">∞</button>
+                </div>
+              </div>
+
+              <div class="menu-sep"></div>
+              <button class="menu-item" id="m-share"><span class="mi-icon">🔗</span>Copy share link<small class="mi-note">photo + style, no upload</small></button>
+              <button class="menu-item" id="m-copy"><span class="mi-icon">⧉</span>Copy as text</button>
+              <button class="menu-item" id="m-txt"><span class="mi-icon">TXT</span>Download .txt</button>
+              <button class="menu-item" id="m-html"><span class="mi-icon">&lt;/&gt;</span>Download coloured .html</button>
+            </div>
+          </div>
+          <input type="file" id="file" accept="image/*,video/*" hidden />
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="stage" id="stage">
+          <div class="stage-grid"></div>
+          <div class="tilt" id="tilt">
+            <div class="frame" id="frame">
+              <canvas class="compare" id="compare"></canvas>
+              <div class="compare-tag">Original</div>
+            </div>
+          </div>
+          <div class="drop-overlay" id="drop"><div>Drop to load<small>image or video</small></div></div>
+
+          <div class="hud">
+            <span id="stat-dim">—</span>
+            <span id="stat-fps">— fps</span>
+            <span id="stat-backend" class="badge">—</span>
+          </div>
+          <div class="job-pill" id="job-pill" hidden>
+            <span class="job-label" id="job-label">Rendering…</span>
+            <span class="job-bar"><i id="job-progress"></i></span>
+            <button id="job-cancel">Cancel</button>
+          </div>
+          <div class="rec-pill" id="rec-pill" hidden><span class="dot"></span><span id="rec-time">0.0s</span><button id="rec-stop">Stop</button></div>
+          <div class="hint" id="hint">Drag to pan · Scroll / pinch to zoom · Double-click to reset</div>
+
+          <div class="toolbar">
+            <button class="tool" id="t-play" data-tip="Pause" data-key="Space">
+              <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+              <svg class="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>
+            </button>
+            <button class="tool" id="t-replay" data-tip="Replay intro" data-key="R">
+              <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/></svg>
+            </button>
+            <span class="sep"></span>
+            <button class="tool" id="t-compare" data-tip="Hold to see original" data-key="C">
+              <svg viewBox="0 0 24 24"><path d="M12 3v18M5 5h4M5 19h4M15 5h4v14h-4"/><path d="M3 5v14"/></svg>
+            </button>
+            <button class="tool" id="t-shuffle" data-tip="Surprise me" data-key="X">
+              <svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            </button>
+            <span class="sep"></span>
+            <button class="tool" id="t-undo" data-tip="Undo" data-key="⌘Z">
+              <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>
+            </button>
+            <button class="tool" id="t-redo" data-tip="Redo" data-key="⇧⌘Z">
+              <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>
+            </button>
+            <span class="sep"></span>
+            <button class="tool" id="t-png" data-tip="Save image" data-key="S">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/></svg>
+            </button>
+            <button class="tool" id="t-full" data-tip="Fullscreen" data-key="F">
+              <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            </button>
+          </div>
+        </section>
+
+        <aside class="panel" id="panel">
+          <div class="block">
+            <div class="panel-label">Style</div>
+            <div class="preset-grid" id="presets"></div>
+          </div>
+
+          <div class="block">
+            <div class="panel-label">Frame</div>
+            <div class="aspect-grid" id="aspects"></div>
+          </div>
+
+          <div class="block simple" id="simple"></div>
+
+          <div class="block caption-block">
+            <div class="panel-label">Caption <span class="opt">optional</span></div>
+            <input type="text" id="cap-title" class="cap-input title" placeholder="Title · e.g. And somehow" maxlength="80" spellcheck="false" />
+            <input type="text" id="cap-sub" class="cap-input" placeholder="Subtitle · e.g. it turned interesting.." maxlength="120" spellcheck="false" />
+            <div class="cap-opts" id="cap-opts">
+              <div class="seg" id="cap-pos">
+                <button data-v="top" data-tip="Top">Top</button>
+                <button data-v="center" data-tip="Middle">Mid</button>
+                <button data-v="bottom" data-tip="Bottom">Bottom</button>
+              </div>
+              <div class="seg" id="cap-style">
+                <button data-v="clean" data-tip="Crisp type over the art">Clean</button>
+                <button data-v="ascii" data-tip="Text made of characters">ASCII</button>
+              </div>
+              <label class="cap-color" data-tip="Subtitle colour"><input type="color" id="cap-color" /></label>
+            </div>
+            <label class="ctl" id="cap-size-row"><div class="ctl-head"><span>Caption size</span><output id="cap-size-out"></output></div><input type="range" id="cap-size" min="0.5" max="2" step="0.05" /></label>
+          </div>
+
+          <button class="adv-toggle" id="adv-toggle" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+            Advanced settings
+            <span class="adv-count" id="adv-count" hidden></span>
+            <svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="advanced" id="advanced" hidden>
+            <div id="controls"></div>
+            <details class="section">
+              <summary><span class="sec-icon">⚡</span>Performance<svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
+              <div class="section-body">
+                <label class="ctl ctl-select"><span>Renderer</span><div class="select-wrap"><select id="pref-backend">
+                  <option value="auto">Auto</option>
+                  <option value="webgpu">WebGPU</option>
+                  <option value="webgl2">WebGL 2</option>
+                </select></div></label>
+                <label class="ctl ctl-select"><span>Frame rate</span><div class="select-wrap"><select id="pref-fps">
+                  <option value="0">Match display</option>
+                  <option value="60">60 fps</option>
+                  <option value="30">30 fps (saves battery)</option>
+                </select></div></label>
+                <label class="ctl ctl-select"><span>Quality</span><div class="select-wrap"><select id="pref-quality">
+                  <option value="auto">Auto (adaptive)</option>
+                  <option value="high">High</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="low">Battery saver</option>
+                </select></div></label>
+                <div class="perf-note" id="perf-note"></div>
+              </div>
+            </details>
+            <div class="panel-foot">
+              <button class="btn ghost small" id="btn-reset">Reset to preset</button>
+            </div>
+          </div>
+          <div class="credit">Built with <span class="heart">♥</span> by <a href="https://github.com/bajrangCoder" target="_blank" rel="noopener">Raunak</a> · <a href="https://github.com/bajrangCoder/glyphcast" target="_blank" rel="noopener">Source</a></div>
+          <div class="shortcuts">
+            <span><kbd>Space</kbd> pause</span><span><kbd>C</kbd> compare</span><span><kbd>X</kbd> shuffle</span><span><kbd>S</kbd> save</span><span><kbd>⌘V</kbd> paste photo</span>
+          </div>
+        </aside>
+      </main>
+      <div class="tooltip" id="tooltip"></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
