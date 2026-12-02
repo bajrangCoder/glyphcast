@@ -47,6 +47,10 @@ export interface FrameParams {
   atlasCols: number;
   caption: HTMLCanvasElement | null;
   captionVersion: number;
+  /** cursor lens: x, y (0..1), radius (fraction of width), strength */
+  lens: [number, number, number, number];
+  /** up to 4 ripples × (x, y, age seconds, amplitude) */
+  ripples: Float32Array;
 }
 
 export interface RenderOpts {
@@ -95,6 +99,7 @@ export const ATLAS_FONT = 56;
 export const PAD = 4;
 export const ATLAS_COLS = 16;
 const FLICKER_RATE = 6; // character changes per cell per second (max)
+const NO_RIPPLES = new Float32Array(16);
 
 export abstract class Renderer {
   abstract readonly kind: BackendKind;
@@ -112,7 +117,16 @@ export abstract class Renderer {
 
   /** device pixels per css pixel of the displayed canvas (for scanline sizing) */
   pixelScale = 1;
+  /** where the pointer is, in grid cells (null when it is away); the effect eases towards it */
   pointer: { x: number; y: number } | null = null;
+  private ptr = { x: 0, y: 0 };
+  private presence = 0;
+  private trail: { x: number; y: number }[] = [];
+  private ripples: { x: number; y: number; t0: number; amp: number }[] = [];
+  private lastEmit = { x: -1e9, y: -1e9, t: 0 };
+  private wall = 0;
+  private lens: [number, number, number, number] = [0, 0, 0, 0];
+  private rippleU = new Float32Array(16);
 
   private grid: Grid | null = null;
   private boost = new Float32Array(0);
@@ -166,6 +180,17 @@ export abstract class Renderer {
 
   get revealing() {
     return this.revealStart >= 0;
+  }
+
+  /** True while a cursor effect is still animating (so the app keeps drawing when paused). */
+  get interacting() {
+    return this.presence > 0 || this.ripples.length > 0;
+  }
+
+  /** Send out a ripple from a grid position (click / tap). */
+  poke(x: number, y: number, amp = 1) {
+    this.ripples.push({ x, y, t0: this.wall || performance.now() / 1000, amp });
+    if (this.ripples.length > 4) this.ripples.shift();
   }
 
   replayReveal(now: number) {
@@ -307,23 +332,7 @@ export abstract class Renderer {
       }
     }
 
-    // pointer spotlight
-    if (s.spotlight && this.pointer && interactive) {
-      const R = Math.max(5, cols * 0.075);
-      const ry = R * this.cellAspect;
-      const { x: mx, y: my } = this.pointer;
-      for (let y = Math.max(0, Math.floor(my - ry)); y < Math.min(rows, Math.ceil(my + ry)); y++) {
-        for (let x = Math.max(0, Math.floor(mx - R)); x < Math.min(cols, Math.ceil(mx + R)); x++) {
-          const dx = x - mx, dy = (y - my) / this.cellAspect;
-          const d = Math.sqrt(dx * dx + dy * dy) / R;
-          if (d >= 1) continue;
-          const i = y * cols + x;
-          const f = 1 - d;
-          boost[i] += f * f * 1.6;
-          if (Math.random() < f * 0.25) force[i] = randDense();
-        }
-      }
-    }
+    if (interactive) this.pointerFx(s, cols, rows, randDense);
 
     // reveal sweep
     let revealP = 2;
@@ -476,6 +485,106 @@ export abstract class Renderer {
       atlasCols: ATLAS_COLS,
       caption: clean,
       captionVersion: this.cleanVersion,
+      lens: interactive ? this.lens : [0, 0, 0, 0],
+      ripples: interactive ? this.rippleU : NO_RIPPLES,
+    });
+  }
+
+  /** Visit cells within `rad` (in cell widths) of a grid point. */
+  private around(cx: number, cy: number, rad: number, fn: (i: number, dist: number) => void) {
+    const grid = this.grid!;
+    const A = this.cellAspect;
+    const y0 = Math.max(0, Math.floor(cy - rad * A)), y1 = Math.min(grid.rows, Math.ceil(cy + rad * A));
+    const x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(grid.cols, Math.ceil(cx + rad));
+    for (let y = y0; y < y1; y++) {
+      const dy = (y - cy) / A;
+      for (let x = x0; x < x1; x++) {
+        const dx = x - cx;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < rad) fn(y * grid.cols + x, dist);
+      }
+    }
+  }
+
+  /**
+   * Cursor effects run on the wall clock (not the animation clock) so they stay smooth
+   * while the art is paused. The pointer is eased and fades in/out instead of popping.
+   */
+  private pointerFx(s: Settings, cols: number, rows: number, randDense: () => number) {
+    const boost = this.boost, force = this.force;
+    const now = performance.now() / 1000;
+    const dt = this.wall ? Math.min(0.05, now - this.wall) : 0;
+    this.wall = now;
+
+    const target = s.spotlight ? this.pointer : null;
+    if (target) {
+      if (this.presence === 0) {
+        this.ptr = { ...target };
+        this.trail = [];
+      }
+      const k = 1 - Math.exp(-dt * 16);
+      this.ptr.x += (target.x - this.ptr.x) * k;
+      this.ptr.y += (target.y - this.ptr.y) * k;
+    }
+    this.presence += ((target ? 1 : 0) - this.presence) * (1 - Math.exp(-dt * (target ? 10 : 5)));
+    if (this.presence < 0.003) this.presence = 0;
+    this.trail.push({ ...this.ptr });
+    if (this.trail.length > 10) this.trail.shift();
+
+    const R = Math.max(5, cols * 0.08);
+    const pres = this.presence;
+    const { x: px, y: py } = this.ptr;
+    this.lens = [0, 0, 0, 0];
+
+    if (pres > 0) {
+      if (s.cursorFx === 'lens') {
+        // magnifying glass (done in the shader) plus a soft light under it
+        this.lens = [px / cols, py / rows, R / cols, pres];
+        this.around(px, py, R, (i, d) => {
+          const f = 1 - d / R;
+          boost[i] += f * f * 0.7 * pres;
+        });
+      } else if (s.cursorFx === 'scramble') {
+        // characters churn along a fading comet trail
+        this.trail.forEach((p, j) => {
+          const w = (j + 1) / this.trail.length;
+          const r = R * (0.4 + 0.6 * w);
+          this.around(p.x, p.y, r, (i, d) => {
+            const f = (1 - d / r) * w * pres;
+            boost[i] = Math.max(boost[i], f * f * 1.6);
+            if (Math.random() < f * 0.3) force[i] = randDense();
+          });
+        });
+      } else {
+        // ripple: small waves trail behind the pointer as it moves
+        const moved = Math.hypot(px - this.lastEmit.x, (py - this.lastEmit.y) / this.cellAspect);
+        if (moved > R * 0.35 && now - this.lastEmit.t > 0.07) {
+          this.poke(px, py, 0.4 * pres);
+          this.lastEmit = { x: px, y: py, t: now };
+        }
+        this.around(px, py, R * 0.6, (i, d) => {
+          const f = 1 - d / (R * 0.6);
+          boost[i] += f * f * 0.6 * pres;
+        });
+      }
+    }
+
+    // expanding rings from clicks / taps / ripple mode
+    const SPEED = cols * 0.45, W = Math.max(1.5, cols * 0.025), LIFE = 1.3;
+    this.ripples = this.ripples.filter((r) => now - r.t0 < LIFE);
+    this.rippleU.fill(0);
+    this.ripples.forEach((r, k) => {
+      const age = now - r.t0;
+      const amp = r.amp * (1 - age / LIFE);
+      const front = age * SPEED;
+      this.rippleU.set([r.x / cols, r.y / rows, age, amp], k * 4);
+      this.around(r.x, r.y, front + W * 1.5, (i, d) => {
+        const x = Math.abs(d - front) / (W * 1.5);
+        if (x >= 1) return;
+        const f = (1 - x) * amp;
+        boost[i] += f * 1.2;
+        if (Math.random() < f * 0.35) force[i] = randDense();
+      });
     });
   }
 

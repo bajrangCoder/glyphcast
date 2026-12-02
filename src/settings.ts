@@ -2,6 +2,7 @@ export type ColorMode = 'original' | 'mono' | 'gradient' | 'matrix' | 'amber' | 
 export type Aspect = 'original' | '1:1' | '4:5' | '9:16' | '16:9' | '3:4';
 export type CaptionPos = 'top' | 'center' | 'bottom';
 export type CaptionStyle = 'clean' | 'ascii';
+export type CursorFx = 'lens' | 'ripple' | 'scramble';
 
 export interface Settings {
   // frame
@@ -38,6 +39,7 @@ export interface Settings {
   vignette: number;
   grain: number;
   spotlight: boolean;
+  cursorFx: CursorFx;
   tilt: boolean;
   reveal: boolean;
   // caption
@@ -110,6 +112,7 @@ export const DEFAULTS: Settings = {
   vignette: 0.35,
   grain: 0.15,
   spotlight: true,
+  cursorFx: 'lens',
   tilt: true,
   reveal: true,
   captionTitle: '',
@@ -211,7 +214,7 @@ export function matchPreset(s: Settings): string {
 // Settings that only affect per-frame effects (no resample needed).
 export const EFFECT_KEYS = new Set<keyof Settings>([
   'colorMode', 'saturation', 'fg', 'bg', 'gradA', 'gradB', 'flicker', 'rain', 'glitch', 'intensity',
-  'wave', 'glow', 'scanlines', 'vignette', 'grain', 'spotlight', 'tilt', 'reveal',
+  'wave', 'glow', 'scanlines', 'vignette', 'grain', 'spotlight', 'cursorFx', 'tilt', 'reveal',
   'captionTitle', 'captionSub', 'captionPos', 'captionStyle', 'captionColor', 'captionSize',
 ]);
 

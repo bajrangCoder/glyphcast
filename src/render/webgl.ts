@@ -18,6 +18,8 @@ uniform float uAtlasCols;
 uniform vec3 uBg;
 uniform float uTime, uWave, uSplit, uGlowAmt, uScan, uVig, uGrain, uScale, uBarSpd, uHasCaption;
 uniform vec2 uWaveSpd;
+uniform vec4 uLens;         // x, y, radius (fraction of width), strength
+uniform vec4 uRipples[4];   // x, y, age, amplitude
 uniform sampler2D uCaption;
 uniform vec3 uBands[8];
 uniform int uBandCount;
@@ -41,10 +43,34 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uRes;
+  vec2 p0 = p;
+  vec2 px = p * uRes;
+
+  // cursor lens: magnify around the pointer
+  if (uLens.w > 0.0) {
+    vec2 c = uLens.xy * uRes;
+    vec2 d = px - c;
+    float r = length(d) / (uLens.z * uRes.x);
+    if (r < 1.0) {
+      float k = 1.0 - uLens.w * 0.45 * (1.0 - r * r) * (1.0 - r * r);
+      p = (c + d * k) / uRes;
+    }
+  }
+  // ripples: push pixels along the ring
+  for (int i = 0; i < 4; i++) {
+    vec4 rp = uRipples[i];
+    if (rp.w <= 0.0) continue;
+    vec2 d = px - rp.xy * uRes;
+    float dist = length(d);
+    float w = 0.025 * uRes.x;
+    float x = (dist - rp.z * 0.45 * uRes.x) / w;
+    float a = rp.w * exp(-x * x) * sin(x * 2.5) * w * 0.5;
+    p += d / max(dist, 1.0) * a / uRes;
+  }
+
   vec2 gdx = dFdx(p) * uGrid * uGlyph / uAtlasSize;
   vec2 gdy = dFdy(p) * uGrid * uGlyph / uAtlasSize;
 
-  vec2 p0 = p;
   float row = floor(p.y * uGrid.y);
   float off = 0.0;
   if (uWave > 0.0) {
@@ -148,7 +174,7 @@ export class WebGLRenderer extends Renderer {
 
     for (const n of ['uCells', 'uGlow', 'uAtlas', 'uGrid', 'uRes', 'uAtlasSize', 'uGlyph', 'uPad', 'uAtlasCols', 'uBg',
       'uTime', 'uWave', 'uSplit', 'uGlowAmt', 'uScan', 'uVig', 'uGrain', 'uScale', 'uBands', 'uBandCount',
-      'uWaveSpd', 'uBarSpd', 'uHasCaption', 'uCaption']) {
+      'uWaveSpd', 'uBarSpd', 'uHasCaption', 'uCaption', 'uLens', 'uRipples']) {
       this.u[n] = gl.getUniformLocation(prog, n);
     }
 
@@ -212,6 +238,8 @@ export class WebGLRenderer extends Renderer {
     gl.uniform1f(u.uHasCaption, p.caption ? 1 : 0);
     gl.uniform2f(u.uWaveSpd, p.waveSpd[0], p.waveSpd[1]);
     gl.uniform1f(u.uBarSpd, p.barSpd);
+    gl.uniform4f(u.uLens, p.lens[0], p.lens[1], p.lens[2], p.lens[3]);
+    gl.uniform4fv(u.uRipples, p.ripples);
     gl.uniform2f(u.uGrid, p.cols, p.rows);
     gl.uniform2f(u.uRes, this.canvas.width, this.canvas.height);
     gl.uniform2f(u.uAtlasSize, p.atlasSize[0], p.atlasSize[1]);

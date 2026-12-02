@@ -74,7 +74,11 @@ export const ADVANCED: Section[] = [
       { type: 'range', key: 'scanlines', label: 'Scanlines', min: 0, max: 1, step: 0.01, fmt: pct },
       { type: 'range', key: 'vignette', label: 'Vignette', min: 0, max: 1, step: 0.01, fmt: pct },
       { type: 'range', key: 'grain', label: 'Film grain', min: 0, max: 1, step: 0.01, fmt: pct },
-      { type: 'toggle', key: 'spotlight', label: 'Cursor spotlight' },
+      { type: 'toggle', key: 'spotlight', label: 'Cursor effect' },
+      {
+        type: 'select', key: 'cursorFx', label: 'Cursor style', show: (s) => s.spotlight,
+        options: [['lens', 'Lens (magnify)'], ['ripple', 'Ripple'], ['scramble', 'Scramble']],
+      },
       { type: 'toggle', key: 'tilt', label: '3D tilt' },
       { type: 'toggle', key: 'reveal', label: 'Reveal on load' },
     ],

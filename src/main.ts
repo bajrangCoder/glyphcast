@@ -261,9 +261,14 @@ function stopSource() {
   if (source.url) URL.revokeObjectURL(source.url);
   source = null;
 }
+const uploadCta = $('upload-cta');
+uploadCta.onclick = () => $<HTMLInputElement>('file').click();
+if (matchMedia('(pointer: coarse)').matches) $('cta-sub').textContent = 'Pick from gallery or take one';
+
 function setSource(s: Source) {
   stopSource();
   source = s;
+  uploadCta.hidden = s.name !== 'demo';
   Object.assign(view, { zoom: 1, cx: 0.5, cy: 0.5 });
   $('btn-webcam').classList.toggle('live', Boolean(s.stream));
   layout();
@@ -405,9 +410,9 @@ const canPan = () => {
 /** Fit the canvas to the stage and choose its pixel size. */
 function layout() {
   if (!renderer) return;
-  const r = tilt.getBoundingClientRect();
+  // clientWidth/Height ignore the 3D tilt transform, so the size never depends on the tilt angle
   const A = outAspect();
-  const w = Math.max(50, Math.min(r.width, r.height * A));
+  const w = Math.max(50, Math.min(tilt.clientWidth, tilt.clientHeight * A));
   const h = w / A;
   cssSize = [w, h];
   frameEl.style.width = `${w}px`;
@@ -419,15 +424,28 @@ function layout() {
   updateExportDims();
   dirty = true;
 }
-new ResizeObserver(() => layout()).observe(stage);
+let stageSize = '';
+new ResizeObserver(() => {
+  const key = `${stage.clientWidth}x${stage.clientHeight}`;
+  if (key === stageSize) return;
+  stageSize = key;
+  layout();
+}).observe(stage);
 
 // pointer: spotlight, pan, pinch-zoom, tilt
 const pointers = new Map<number, { x: number; y: number }>();
 let pinchStart = 0;
 let pinchZoom = 1;
 let moved = false;
+function gridPoint(e: PointerEvent) {
+  const t = e.target as HTMLElement;
+  return grid ? { x: (e.offsetX / t.clientWidth) * grid.cols, y: (e.offsetY / t.clientHeight) * grid.rows } : null;
+}
+let downAt = { x: 0, y: 0 };
 frameEl.addEventListener('pointerdown', (e) => {
   frameEl.setPointerCapture(e.pointerId);
+  downAt = { x: e.clientX, y: e.clientY };
+  if (renderer) renderer.pointer = gridPoint(e);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   moved = false;
   if (pointers.size === 2) {
@@ -466,6 +484,14 @@ frameEl.addEventListener('pointermove', (e) => {
   }
 });
 const endPointer = (e: PointerEvent) => {
+  // a click or tap without dragging sends out a ripple
+  const tap = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8;
+  if (e.type === 'pointerup' && tap && pointers.size === 1 && renderer && state.spotlight) {
+    const g = gridPoint(e);
+    if (g) renderer.poke(g.x, g.y);
+  }
+  // touch has no hover: let the effect fade once the finger lifts
+  if (e.pointerType !== 'mouse' && renderer) renderer.pointer = null;
   pointers.delete(e.pointerId);
   if (!pointers.size) frameEl.classList.remove('grabbing');
   if (moved) thumbsDirty = true;
@@ -1102,7 +1128,7 @@ function frame(now: number) {
     dirty = true;
     if (comparing) drawCompare();
   }
-  const animating = !paused || renderer.revealing;
+  const animating = !paused || renderer.revealing || renderer.interacting;
   if (animating || dirty) {
     renderer.render(state, clock, paused ? 0 : dt);
     dirty = false;

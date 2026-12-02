@@ -10,6 +10,8 @@ struct U {
   grain: f32, scale: f32, bandCount: f32, barSpd: f32,
   waveSpd: vec2f, hasCaption: f32, _p: f32,
   bands: array<vec4f, 8>,
+  lens: vec4f,
+  ripples: array<vec4f, 4>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -45,6 +47,30 @@ fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   var p = pos.xy / u.res;
   let p0 = p;
+  let px = pos.xy;
+
+  // cursor lens: magnify around the pointer
+  if (u.lens.w > 0.0) {
+    let c = u.lens.xy * u.res;
+    let d = px - c;
+    let r = length(d) / (u.lens.z * u.res.x);
+    if (r < 1.0) {
+      let k = 1.0 - u.lens.w * 0.45 * (1.0 - r * r) * (1.0 - r * r);
+      p = (c + d * k) / u.res;
+    }
+  }
+  // ripples: push pixels along the ring
+  for (var i = 0; i < 4; i++) {
+    let rp = u.ripples[i];
+    if (rp.w <= 0.0) { continue; }
+    let d = px - rp.xy * u.res;
+    let dist = length(d);
+    let w = 0.025 * u.res.x;
+    let x = (dist - rp.z * 0.45 * u.res.x) / w;
+    let a = rp.w * exp(-x * x) * sin(x * 2.5) * w * 0.5;
+    p += d / max(dist, 1.0) * a / u.res;
+  }
+
   let gdx = dpdx(p) * u.grid * u.glyph / u.atlasSize;
   let gdy = dpdy(p) * u.grid * u.glyph / u.atlasSize;
 
@@ -136,7 +162,7 @@ export class WebGPURenderer extends Renderer {
   private texGlow: GPUTexture | null = null;
   private texAtlas: GPUTexture | null = null;
   private bind: GPUBindGroup | null = null;
-  private uniforms = new Float32Array(60);
+  private uniforms = new Float32Array(80);
   private texCaption: GPUTexture | null = null;
   private captionVersion = -1;
   private glowLevels = 1;
@@ -277,6 +303,8 @@ export class WebGPURenderer extends Renderer {
     U.set([p.pad, p.atlasCols, p.time, p.wave, p.split, p.glow ? p.glowAmt : 0, p.scan, p.vig, p.grain, p.scale, p.bandCount, p.barSpd], 12);
     U.set([p.waveSpd[0], p.waveSpd[1], p.caption ? 1 : 0, 0], 24);
     for (let k = 0; k < 8; k++) U.set([p.bands[k * 3], p.bands[k * 3 + 1], p.bands[k * 3 + 2], 0], 28 + k * 4);
+    U.set(p.lens, 60);
+    U.set(p.ripples, 64);
     q.writeBuffer(this.ubuf, 0, U);
 
     const enc = dev.createCommandEncoder();

@@ -13,7 +13,7 @@ export function makeDemo(): HTMLCanvasElement {
   x.fillRect(0, 0, W, H);
 
   // soft back light
-  const halo = x.createRadialGradient(W * 0.5, H * 0.42, 50, W * 0.5, H * 0.42, W * 0.6);
+  const halo = x.createRadialGradient(W * 0.5, H * 0.46, 50, W * 0.5, H * 0.46, W * 0.6);
   halo.addColorStop(0, 'rgba(90,60,255,0.55)');
   halo.addColorStop(1, 'rgba(90,60,255,0)');
   x.fillStyle = halo;
@@ -21,7 +21,7 @@ export function makeDemo(): HTMLCanvasElement {
 
   // ring
   x.save();
-  x.translate(W / 2, H * 0.46);
+  x.translate(W / 2, H * 0.5);
   x.rotate(-0.35);
   x.scale(1, 0.28);
   x.lineWidth = 46;
@@ -36,19 +36,19 @@ export function makeDemo(): HTMLCanvasElement {
 
   // planet
   const r = 300;
-  const sp = x.createRadialGradient(W / 2 - 110, H * 0.46 - 130, 20, W / 2, H * 0.46, r);
+  const sp = x.createRadialGradient(W / 2 - 110, H * 0.5 - 130, 20, W / 2, H * 0.5, r);
   sp.addColorStop(0, '#fff3c4');
   sp.addColorStop(0.25, '#ffb347');
   sp.addColorStop(0.65, '#e0306e');
   sp.addColorStop(1, '#2a0a3d');
   x.fillStyle = sp;
   x.beginPath();
-  x.arc(W / 2, H * 0.46, r, 0, Math.PI * 2);
+  x.arc(W / 2, H * 0.5, r, 0, Math.PI * 2);
   x.fill();
 
   // ring front half
   x.save();
-  x.translate(W / 2, H * 0.46);
+  x.translate(W / 2, H * 0.5);
   x.rotate(-0.35);
   x.scale(1, 0.28);
   x.lineWidth = 46;
@@ -65,11 +65,5 @@ export function makeDemo(): HTMLCanvasElement {
     x.fillRect(Math.random() * W, Math.random() * H, s, s);
   }
 
-  x.fillStyle = '#ffffff';
-  x.font = '900 150px "Inter Variable", system-ui, sans-serif';
-  x.textAlign = 'center';
-  x.fillText('DROP A', W / 2, H * 0.86);
-  x.fillStyle = '#c8ff3d';
-  x.fillText('PHOTO', W / 2, H * 0.98);
   return c;
 }
